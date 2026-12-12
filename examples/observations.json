@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-02-04T12:00:00Z",
+  "sites": [
+    "home",
+    "server"
+  ],
+  "objects": [
+    {
+      "path": "tides/2026-02-01.csv",
+      "sha256": "92701e07ad0ccd8c4a9bbb294e1721b63d41828bbe99faa8d94929957e686a3f",
+      "observed": {
+        "home": "92701e07ad0ccd8c4a9bbb294e1721b63d41828bbe99faa8d94929957e686a3f",
+        "server": "92701e07ad0ccd8c4a9bbb294e1721b63d41828bbe99faa8d94929957e686a3f"
+      }
+    },
+    {
+      "path": "tides/2026-02-03.csv",
+      "sha256": "f82bde4c8c793ac36bcb5fd5baa962dfb8c5336c0b61b535ff123e3a04ce470f",
+      "observed": {
+        "home": "f82bde4c8c793ac36bcb5fd5baa962dfb8c5336c0b61b535ff123e3a04ce470f",
+        "server": "f82bde4c8c793ac36bcb5fd5baa962dfb8c5336c0b61b535ff123e3a04ce470f"
+      }
+    }
+  ]
+}

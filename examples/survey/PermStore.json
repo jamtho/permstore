@@ -1,0 +1,8 @@
+{
+  "project": "studies/harbour-survey",
+  "include": [
+    "README.md",
+    "queries/**/*.sql",
+    "notes/**"
+  ]
+}

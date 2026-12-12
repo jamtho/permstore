@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "permstore"
+version = "0.1.0a1"
+description = "Publish, replicate, verify and recover selected project files"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+s3 = ["boto3>=1.36,<2"]
+
+[project.scripts]
+permstore = "permstore:main"
+
+[project.urls]
+Repository = "https://github.com/jamtho/permstore"
+Documentation = "https://github.com/jamtho/permstore/blob/main/docs/operations.md"
+
+[tool.setuptools]
+py-modules = ["permstore", "permstore_storage", "permstore_engine"]
