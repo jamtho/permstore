@@ -4,6 +4,8 @@ Read this first if your task involves a project that has a `PermStore.json` file
 
 ## During a project
 
+The working project is the only place to edit files. The replica's `content/` and `_permstore/` trees belong to PermStore. Format 1 uses `projects/<id>/_files/` for stored content. Treat both layouts as read-only. A working root can contain `stage/incoming/` for unique inputs and `stage/scratch/` for previews. Both are excluded from selection even by `**`. Never assume the whole of `stage/` is disposable.
+
 1. Read the project README, declaration and referenced inputs. Use the logical ID in the declaration when referring to this project. Confirm you are in the exact working directory. If you only need to read it, restore into a new directory.
 2. Maintain a README describing the purpose, source paths and hashes, commands, assumptions, decisions and unfinished work. Capture the reasoning behind failed experiments where useful. Exclude credentials, temporary downloads, previews and reproducible caches. An undecided file may be unique. Keep it safe.
 3. Finish related outputs together in an excluded `stage/` directory. Validate them, close files, then move the completed directory to a new selected path on the same filesystem. For an existing mutable file, replace it atomically with a completed file. Never edit a selected file in place during publication.

@@ -174,7 +174,7 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     root = Parser(prog="permstore", description=__doc__, allow_abbrev=False)
-    root.add_argument("--version", action="version", version="%(prog)s 0.1.0a1")
+    root.add_argument("--version", action="version", version="%(prog)s 0.1.0a2")
     scopes = root.add_subparsers(dest="scope", required=True)
     projects = scopes.add_parser("project", help="select, publish or restore a project").add_subparsers(
         dest="verb", required=True)

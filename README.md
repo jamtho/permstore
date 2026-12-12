@@ -2,7 +2,7 @@
 
 Keep the parts of a project you want to recover years later. Publish a complete revision to one site, copy it to a second site when connectivity allows, then verify what each site can restore. Home holds ordinary files. The server side uses a versioned Hetzner Object Storage bucket.
 
-**0.1.0a1 · Public alpha.** Designed for one operator and trusted workspaces. Use disposable data or data already protected elsewhere while evaluating it. Keep your existing backups. No delete, prune or automatic repair command is included.
+**0.1.0a2 · Public alpha.** Designed for one operator and trusted workspaces. Use disposable data or data already protected elsewhere while evaluating it. Keep your existing backups. No delete, prune or automatic repair command is included.
 
 [Agent instructions](AGENTS.md) · [Operator guide](docs/operations.md) · [Command reference](docs/cli.md) · [Storage format and recovery](DESIGN.md)
 
@@ -24,6 +24,14 @@ permstore project restore studies/harbour-survey --store demo/worker.json --from
 Look in `demo/restored/`. You should see four files, including the SQL query, notes, declaration and README. The preview and staged draft stay in the workspace. Two folders on one drive exercise the protocol but provide no protection from losing that drive.
 
 To simulate a disconnected site, edit a sentence in `examples/survey/README.md`, publish again and run `permstore store status demo/worker.json`. The new revision is available at home. The last common revision is still 1. Exit 1 signals a backlog. Run sync, then audit. Both sites should now show revision 2.
+
+## Finding your files
+
+For a fresh store the example above places the selected files directly in `demo/home/content/studies/harbour-survey/` and `demo/server/content/studies/harbour-survey/`. The equivalent S3 key for the README is `<prefix>/content/studies/harbour-survey/README.md`. Keep working directories separate from the managed replicas. Edit the working project, then publish. Use restore for a consistent copy during changes.
+
+Each project owns its entire path. Siblings such as `studies/harbour-survey` and `studies/tides` can coexist. Registering `studies` as a project would overlap both and is refused. Register from one operator worker at a time.
+
+**Upgrading from alpha 1.** Alpha 2 opens existing stores in their original layout with no conversion. New stores use format 2, which requires alpha 2 on all workers. See the [format notes](DESIGN.md#store-versions).
 
 ## Working with S3
 

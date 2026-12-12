@@ -15,6 +15,13 @@ from permstore_storage import (Cloud, Disk, Conflict, check, consume, encoded, f
 SITES = ("home", "server")
 MARKER = "_permstore/store.json"
 DECL = "PermStore.json"
+CURRENT_FORMAT = 2
+
+
+def store_format(marker):
+    version = marker["format"]
+    check(type(version) is int and version in (1, 2), "unknown store format")
+    return version
 
 
 def now():
@@ -40,8 +47,20 @@ def history(pid):
     return "_permstore/history/" + project_id(pid) + "/_revisions/"
 
 
-def data_key(pid, path):
-    return "projects/" + project_id(pid) + "/_files/" + portable(path)
+def data_key(db, pid, path):
+    pid, path = project_id(pid), portable(path)
+    if db.layout == 1:
+        return f"projects/{pid}/_files/{path}"
+    check(db.layout == 2, "unknown store format")
+    return f"content/{pid}/{path}"
+
+
+def check_roots(ids):
+    """No project may own a file underneath another project's root."""
+    for name in sorted(ids):
+        for i, c in enumerate(name):
+            if c == "/" and name[:i] in ids:
+                raise Conflict(f"overlapping project roots: {name[:i]} and {name}")
 
 
 def locations(cfg):
@@ -90,6 +109,7 @@ def backend(cfg, site, *, new=False, writing=False):
     if not new:
         marker = db.read(MARKER)
         check(marker == {"site": site, "store": cfg["store"]}, f"{site} store identity mismatch")
+        db.layout = store_format(marker["store"])
     return db
 
 
@@ -116,7 +136,7 @@ def initialize(a, path):
                 versions = db.client.list_object_versions(Bucket=db.bucket, Prefix=db.prefix, MaxKeys=1)
                 check(not versions.get("Versions") and not versions.get("DeleteMarkers"),
                       "use a fresh bucket prefix with no prior versions")
-        cfg["store"] = {"format": 1, "id": uid(), "sites": list(SITES), "remote": spec}
+        cfg["store"] = {"format": CURRENT_FORMAT, "id": uid(), "sites": list(SITES), "remote": spec}
         # Preserve the identity for diagnosis even if the second marker write fails.
         write_json(path, cfg)
         for site, db in roots.items():
@@ -125,12 +145,14 @@ def initialize(a, path):
         check(sites, "attach requires at least one existing site")
         for site in sites:
             marker = backend(cfg, site, new=True).read(MARKER)
-            check(marker["site"] == site and marker["store"]["format"] == 1, "incorrect site")
+            check(marker["site"] == site, "incorrect site")
+            store_format(marker["store"])
             check(marker["store"] == cfg.setdefault("store", marker["store"]), "different stores")
         check(not spec or spec == cfg["store"]["remote"], "bucket identity mismatch")
         check(not a.mirror or cfg["store"]["remote"] is None, "wrong backend type")
         write_json(path, cfg)
-    return {"store_id": cfg["store"]["id"], "instance": cfg["instance"], "sites": sites}
+    return {"store_id": cfg["store"]["id"], "instance": cfg["instance"], "sites": sites,
+            "format": cfg["store"]["format"]}
 
 
 def owner(db, cfg, pid):
@@ -142,7 +164,10 @@ def owner(db, cfg, pid):
 
 def registered(db):
     prefix, suffix = "_permstore/registry/", "/owner.json"
-    return {project_id(k[len(prefix):-len(suffix)]) for k in db.keys(prefix) if k.endswith(suffix)}
+    ids = {project_id(k[len(prefix):-len(suffix)]) for k in db.keys(prefix) if k.endswith(suffix)}
+    if db.layout == 2:
+        check_roots(ids)
+    return ids
 
 
 def register(a, path, cfg, root, pid):
@@ -156,10 +181,14 @@ def register(a, path, cfg, root, pid):
     pair = [backend(cfg, site, writing=True) for site in SITES]
     key = registration(pid)
     for db in pair:
+        if db.layout == 2:
+            check_roots(registered(db) | {pid})
         if db.has(key):
             check(owner(db, cfg, pid) == record, "project already has a different registration")
         else:
             check(not db.keys(history(pid)), "registration missing for existing history")
+            if db.layout == 2:
+                check(not db.keys(f"content/{pid}/"), "unregistered content at project root")
     for db in pair:
         db.record(key, record)
     if actor == cfg["instance"]:
@@ -228,7 +257,7 @@ def extends(old, files):
 
 def verify_set(db, info):
     for name, entry in info["manifest"]["files"].items():
-        key = data_key(info["manifest"]["registration"]["project"], name)
+        key = data_key(db, info["manifest"]["registration"]["project"], name)
         db.audit_file(key, entry, info["versions"].get(name))
 
 
@@ -239,7 +268,7 @@ def install(db, site, m, previous, reader):
     extends(old, m["files"])
     versions = {}
     for name, entry in m["files"].items():
-        key = data_key(pid, name)
+        key = data_key(db, pid, name)
         if name in old and expected(old[name]) == expected(entry):
             # Reuse only the checked version. Disk bytes have no version ID.
             if isinstance(db, Cloud):
@@ -264,6 +293,8 @@ def install(db, site, m, previous, reader):
 def publish(a, cfg, root, pid, selection, raw, rules):
     site = a.origin
     db = backend(cfg, site, writing=True)
+    if db.layout == 2:
+        check(pid in registered(db), "missing registration")
     who = owner(db, cfg, pid)
     check(who["origin"] == site and who["writer"] == cfg["instance"], "wrong publisher or origin")
     check(cfg["bindings"].get(pid) == str(root), "working directory is not registered here")
@@ -322,7 +353,7 @@ def sync_one(pid, peers, owners, chains, tips):
         m = info["manifest"]
 
         def reader(name):
-            return source.recoverable(data_key(pid, name), m["files"][name], info["versions"].get(name))
+            return source.recoverable(data_key(source, pid, name), m["files"][name], info["versions"].get(name))
 
         previous = install(dest, other, m, previous, reader)
     return other, previous
@@ -421,7 +452,7 @@ def restore(a, cfg):
         tree = Path(tmp) / "files"
         files = info["manifest"]["files"]
         for name, entry in files.items():
-            with db.recoverable(data_key(pid, name), entry, info["versions"].get(name)) as stream:
+            with db.recoverable(data_key(db, pid, name), entry, info["versions"].get(name)) as stream:
                 save(safe(tree, name), stream, entry)
             Disk(tree).audit_file(name, entry, None)
         check(not out.exists(), "restore destination appeared during transfer")
@@ -440,7 +471,7 @@ def run(a, plan):
         raise ValueError(f"no worker configuration at {path}")
     with mutex(path):
         cfg = json.loads(path.read_bytes())
-        check(cfg["store"]["format"] == 1, "unknown store format")
+        store_format(cfg["store"])
         if a.scope == "store":
             return inspect_store(a, cfg)
         if a.verb == "restore":

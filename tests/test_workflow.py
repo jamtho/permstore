@@ -29,7 +29,7 @@ class Workflow(unittest.TestCase):
         self.args = [self.work, "--store", self.cfg, "--origin", "home"]
         self.cli("store", "init", self.cfg, "--home", self.disk, "--mirror", self.peer)
         self.cli("project", "register", *self.args)
-        self.files = Path("projects/lab/demo/_files")
+        self.files = Path("content/lab/demo")
         self.history = Path("_permstore/history/lab/demo/_revisions")
 
     def declare(self, fixed=None, include=None):
@@ -66,6 +66,80 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.sync()["projects"][0]["copied_revisions"], 1)
         self.assertNotIn("copied_revisions", self.sync()["projects"][0])
         self.cli("store", "audit", self.cfg)
+
+    def test_content_directly_below_id_and_restored_without_wrappers(self):
+        self.assertEqual(json.loads(self.cfg.read_bytes())["store"]["format"], 2)
+        self.publish()
+        self.sync()
+        for site in (self.disk, self.peer):
+            self.assertEqual((site / "content/lab/demo/README.md").read_bytes(), b"first")
+            self.assertFalse((site / "projects").exists())
+            self.assertFalse((site / "content/lab/demo/_files").exists())
+        self.restore("server", "output")
+        self.assertEqual((self.base / "output/README.md").read_bytes(), b"first")
+
+    def test_refuse_ancestor_and_descendant_allow_sibling(self):
+        self.publish()
+        for name in ("lab", "lab/demo/other", "lab/demo/sub/nested"):
+            self.policy.write_bytes(encoded({"project": name, "include": ["README.md"]}))
+            result = self.cli("project", "register", *self.args, code=1)
+            self.assertIn("overlapping project roots", result["error"])
+            for db in (self.disk, self.peer):
+                self.assertFalse((db / "_permstore/registry" / name / "owner.json").exists())
+        self.policy.write_bytes(encoded({"project": "lab/demo-2", "include": ["README.md"]}))
+        self.cli("project", "register", *self.args)
+        self.publish()
+        self.sync()
+        self.cli("store", "audit", self.cfg)
+
+    def test_existing_unregistered_content_is_not_adopted(self):
+        orphan = self.peer / "content/lab/lost/README.md"
+        orphan.parent.mkdir(parents=True)
+        orphan.write_text("preserve")
+        self.policy.write_bytes(encoded({"project": "lab/lost", "include": ["README.md"]}))
+        self.cli("project", "register", *self.args, code=1)
+        self.assertFalse((self.disk / "_permstore/registry/lab/lost/owner.json").exists())
+        self.assertEqual(orphan.read_text(), "preserve")
+
+    def test_detect_overlapping_registry_on_publish_and_sync(self):
+        self.publish()
+        reg = self.disk / "_permstore/registry/lab/demo"
+        nested = reg / "sub/owner.json"
+        nested.parent.mkdir()
+        nested.write_bytes((reg / "owner.json").read_bytes())
+        self.doc.write_text("new value")
+        self.assertIn("overlapping", self.publish(code=1)["error"])
+        self.assertIn("overlapping", self.sync(code=1)["issues"][0]["problem"])
+        self.assertFalse((self.peer / self.files).exists())
+        self.assertEqual((self.disk / self.files / "README.md").read_bytes(), b"first")
+
+    def test_v1_keeps_legacy_layout_through_update_and_fresh_attach(self):
+        for path in [self.cfg, self.peer / "_permstore/store.json", self.disk / "_permstore/store.json"]:
+            value = json.loads(path.read_bytes())
+            value["store"]["format"] = 1
+            path.write_bytes(encoded(value))
+        self.publish()
+        self.doc.write_text("old layout")
+        self.publish()
+        self.sync()
+        self.cli("store", "audit", self.cfg)
+        for db in (self.disk, self.peer):
+            self.assertFalse((db / "content").exists())
+            self.assertEqual((db / "projects/lab/demo/_files/README.md").read_text(), "old layout")
+        cfg = self.base / "recovery.json"
+        self.assertEqual(self.cli("store", "attach", cfg, "--mirror", self.peer)["format"], 1)
+        self.restore("server", "recovered", cfg)
+        self.assertEqual((self.base / "recovered/README.md").read_text(), "old layout")
+
+    def test_unknown_format_refused_on_open_and_attach(self):
+        for path in (self.cfg, self.disk / "_permstore/store.json"):
+            item = json.loads(path.read_bytes())
+            item["store"]["format"] = 3
+            path.write_bytes(encoded(item))
+        self.publish(code=1)
+        new = self.base / "fresh.json"
+        self.cli("store", "attach", new, "--home", self.disk, code=1)
+        self.assertFalse(new.exists())
 
     def test_recover_either_site_without_worker(self):
         self.publish()
@@ -191,7 +265,7 @@ class Workflow(unittest.TestCase):
         self.cli("project", "bind", *flags)
         self.cli("project", "publish", *flags)
         self.sync()
-        self.assertEqual((self.disk / "projects/lab/query/_files/README.md").read_text(), "first")
+        self.assertEqual((self.disk / "content/lab/query/README.md").read_text(), "first")
 
     def test_declaration_path_policy(self):
         self.policy.write_bytes(encoded({"project": "lab/demo", "include": ["README.md"],

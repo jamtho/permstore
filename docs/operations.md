@@ -15,10 +15,10 @@ Keep the operator's configuration and credentials outside agent-writable project
 Use a dedicated directory on the correct volume. Keep pending imports and disposable scratch work outside this directory. Check the actual mount before initialisation. The parent of the worker config must be writable.
 
 ```sh
-permstore store init admin/home.json --home archive/permanent --bucket example-private-bucket --region nbg1 --prefix my-store --profile archive
+permstore store init admin/home.json --home archive/permstore --bucket example-private-bucket --region nbg1 --prefix my-store --profile archive
 ```
 
-This creates the markers and worker identity. Preserve the operator configuration privately. Do not repeat init after interruption. Check both markers and the config. A partially initialised store needs operator inspection. Use fresh empty locations for a new trial.
+This creates the markers and worker identity. A new store reports `format: 2`. Keep working projects in a sibling directory such as `archive/projects/`. PermStore owns both `archive/permstore/content/` and `archive/permstore/_permstore/`. Preserve the operator configuration privately. Do not repeat init after interruption. Check both markers and the config. A partially initialised store needs operator inspection. Use fresh empty locations for a new trial.
 
 ### A project published from home
 
@@ -82,7 +82,7 @@ Preserve the process exit code and append each JSON result with its time to an o
 Use a new worker config and a destination that does not yet exist. The first example needs only the surviving disk and the base Python package.
 
 ```sh
-permstore store attach recovery.json --home archive/permanent
+permstore store attach recovery.json --home archive/permstore
 permstore store audit recovery.json --site home --project studies/harbour-survey
 permstore project restore studies/harbour-survey --from home --store recovery.json --to restored/home
 ```

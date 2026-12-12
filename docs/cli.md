@@ -1,4 +1,4 @@
-# Command reference · 0.1.0a1
+# Command reference · 0.1.0a2
 
 The grammar is `permstore SCOPE VERB TARGET [options]`. Use `--help` after the verb. Paths are local to the calling process. There is no parent search, inferred store or network service. `CONFIG` is the operator's worker JSON file. Output with `--json` is a single JSON object. Sizes are bytes. Times are UTC.
 
@@ -26,6 +26,8 @@ The grammar is `permstore SCOPE VERB TARGET [options]`. Use `--help` after the v
 The literal declaration filename is `PermStore.json`. A selected `README.md` is required. Use relative paths with no parent traversal. Avoid links, junctions, Windows device names, drive prefixes and case collisions. The selector always omits components named `stage`, `.git` and `__pycache__`, case-insensitively. A declaration cannot authorise a destination or a writer.
 
 ## Store commands
+
+New stores use format 2. An ID such as `studies/2026/run-01` maps to `content/studies/2026/run-01/` on each site. No ancestor or descendant of a registered ID can also be a project. For a collection overview you can use a sibling project such as `studies/2026/index`. A local plan cannot check the remote registry for conflicts. Keep registration serialised. Existing format 1 stores retain their layout.
 
 | Invocation | Behaviour |
 | --- | --- |
